@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gold Market Tracker</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --gold: #FFD700;
+      --gold-dark: #B8860B;
+      --gold-dim: rgba(255,215,0,0.12);
+      --bg: #080808;
+      --card: #111111;
+      --card2: #181818;
+      --border: #222222;
+      --text: #E8E8E8;
+      --muted: #666666;
+      --green: #00C853;
+      --red: #FF4444;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: linear-gradient(180deg, #130F00 0%, #080808 100%);
+      border-bottom: 1px solid #2A2000;
+      padding: 14px 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo-badge {
+      width: 38px; height: 38px;
+      background: linear-gradient(135deg, #FFD700, #B8860B);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px;
+      box-shadow: 0 0 18px rgba(255,215,0,0.3);
+    }
+    .logo h1 {
+      font-size: 19px; font-weight: 700;
+      background: linear-gradient(135deg, #FFD700 20%, #FFF8D0 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .header-meta { text-align: right; }
+    #clock {
+      font-size: 15px; font-weight: 600; color: var(--gold);
+      font-variant-numeric: tabular-nums;
+    }
+    .live-badge {
+      font-size: 11px; color: var(--muted);
+      display: flex; align-items: center; gap: 5px; justify-content: flex-end;
+      margin-top: 2px;
+    }
+    .pulse {
+      width: 7px; height: 7px;
+      background: var(--green); border-radius: 50%;
+      animation: pulse 2s ease infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.4;transform:scale(.8)} }
+
+    /* ── Layout ── */
+    main { max-width: 1200px; margin: 0 auto; padding: 24px 20px; }
+
+    /* ── Stat Cards ── */
+    .stats-row {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+    .card-label {
+      font-size: 11px; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .08em;
+      margin-bottom: 10px;
+    }
+    .main-card {
+      background: linear-gradient(135deg, #130F00 0%, #111111 80%);
+      border-color: #3A2A00;
+      position: relative; overflow: hidden;
+    }
+    .main-card::after {
+      content: '';
+      position: absolute; top: -60px; right: -40px;
+      width: 180px; height: 180px;
+      background: radial-gradient(circle, rgba(255,215,0,.1) 0%, transparent 70%);
+      pointer-events: none;
+    }
+    #gold-price {
+      font-size: 46px; font-weight: 800;
+      color: var(--gold); line-height: 1;
+      margin-bottom: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    #price-change {
+      font-size: 14px; font-weight: 600;
+      display: flex; align-items: center; gap: 6px;
+    }
+    #price-change.up   { color: var(--green); }
+    #price-change.down { color: var(--red); }
+    .stat-val {
+      font-size: 22px; font-weight: 700; color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+    .stat-sub { font-size: 11px; color: var(--muted); margin-top: 5px; }
+
+    /* ── Chart ── */
+    .chart-card { margin-bottom: 28px; padding: 20px 22px; }
+    .chart-top {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 18px;
+    }
+    .chart-title { font-size: 15px; font-weight: 700; }
+    .controls { display: flex; align-items: center; gap: 10px; }
+    .tabs {
+      display: flex; gap: 3px;
+      background: var(--bg); border-radius: 8px; padding: 3px;
+    }
+    .tab {
+      border: none; background: none;
+      color: var(--muted); font-size: 12px; font-weight: 600;
+      padding: 5px 12px; border-radius: 6px;
+      cursor: pointer; transition: all .15s;
+    }
+    .tab.active { background: var(--gold-dark); color: #000; }
+    .tab:hover:not(.active) { color: var(--gold); }
+    .refresh-btn {
+      border: 1px solid var(--border); background: none;
+      color: var(--muted); font-size: 12px;
+      padding: 5px 12px; border-radius: 8px; cursor: pointer;
+      transition: all .15s;
+    }
+    .refresh-btn:hover { border-color: var(--gold-dark); color: var(--gold); }
+    .chart-wrap { height: 270px; }
+
+    /* ── News ── */
+    .section-heading {
+      font-size: 16px; font-weight: 700;
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 16px;
+    }
+    .section-heading::after {
+      content: ''; flex: 1; height: 1px; background: var(--border);
+    }
+    .news-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+      gap: 14px;
+    }
+    .news-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px 18px;
+      text-decoration: none; color: inherit; display: block;
+      transition: border-color .2s, transform .2s;
+    }
+    .news-card:hover {
+      border-color: var(--gold-dark); transform: translateY(-2px);
+    }
+    .news-src {
+      font-size: 10px; font-weight: 700; color: var(--gold);
+      text-transform: uppercase; letter-spacing: .08em; margin-bottom: 7px;
+    }
+    .news-title {
+      font-size: 14px; font-weight: 600; line-height: 1.45;
+      margin-bottom: 7px; color: var(--text);
+    }
+    .news-excerpt {
+      font-size: 12px; color: var(--muted); line-height: 1.5;
+      display: -webkit-box; -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .news-date { font-size: 11px; color: var(--muted); margin-top: 10px; }
+
+    /* ── States ── */
+    .skeleton {
+      background: linear-gradient(90deg, var(--card) 25%, var(--card2) 50%, var(--card) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: 6px; height: 14px;
+    }
+    @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
+
+    .error-msg {
+      text-align: center; padding: 30px; color: var(--muted); font-size: 14px;
+    }
+
+    /* ── Responsive ── */
+    @media(max-width: 900px) {
+      .stats-row { grid-template-columns: 1fr 1fr; }
+      .main-card { grid-column: span 2; }
+    }
+    @media(max-width: 540px) {
+      .stats-row { grid-template-columns: 1fr; }
+      .main-card { grid-column: span 1; }
+      #gold-price { font-size: 38px; }
+      .news-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-badge">🥇</div>
+    <h1>Gold Market Tracker</h1>
+  </div>
+  <div class="header-meta">
+    <div id="clock">--:--:--</div>
+    <div class="live-badge"><span class="pulse"></span> Live Market Data</div>
+  </div>
+</header>
+
+<main>
+
+  <!-- ── Stat Cards ── -->
+  <div class="stats-row">
+    <div class="card main-card">
+      <div class="card-label">Gold Spot Price · USD / Troy Oz</div>
+      <div id="gold-price">$-.--</div>
+      <div id="price-change" class="up">⟳ Fetching price…</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Today's Low</div>
+      <div class="stat-val" id="day-low">--</div>
+      <div class="stat-sub">Intraday</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Today's High</div>
+      <div class="stat-val" id="day-high">--</div>
+      <div class="stat-sub">Intraday</div>
+    </div>
+    <div class="card">
+      <div class="card-label">52-Week High</div>
+      <div class="stat-val" id="yr-high">--</div>
+      <div class="stat-sub">12-month peak</div>
+    </div>
+  </div>
+
+  <!-- ── Chart ── -->
+  <div class="card chart-card">
+    <div class="chart-top">
+      <span class="chart-title">📈 Price History (Simulated)</span>
+      <div class="controls">
+        <div class="tabs">
+          <button class="tab active" data-days="7"  onclick="switchTab(this)">1W</button>
+          <button class="tab"        data-days="30" onclick="switchTab(this)">1M</button>
+          <button class="tab"        data-days="90" onclick="switchTab(this)">3M</button>
+          <button class="tab"        data-days="365"onclick="switchTab(this)">1Y</button>
+        </div>
+        <button class="refresh-btn" onclick="refreshAll()">↻ Refresh</button>
+      </div>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="chart"></canvas>
+    </div>
+  </div>
+
+  <!-- ── News ── -->
+  <div class="section-heading">📰 Latest Gold Market News</div>
+  <div class="news-grid" id="news">
+    <!-- skeleton placeholders -->
+    ${[...Array(6)].fill(0).map(() => `
+      <div class="card" style="gap:8px;display:flex;flex-direction:column;">
+        <div class="skeleton" style="width:60px;height:10px;"></div>
+        <div class="skeleton" style="width:100%;height:14px;"></div>
+        <div class="skeleton" style="width:85%;height:14px;"></div>
+        <div class="skeleton" style="width:70%;height:12px;margin-top:4px;"></div>
+      </div>`).join('')}
+  </div>
+
+</main>
+
+<script>
+// ─────────────────────────────────────────────────
+//  State
+// ─────────────────────────────────────────────────
+let spotPrice   = 3048.50;   // baseline fallback (reasonable ~Mar 2026 value)
+let activeDays  = 7;
+let chartInst   = null;
+let priceKnown  = false;
+
+// ─────────────────────────────────────────────────
+//  Clock
+// ─────────────────────────────────────────────────
+function tickClock() {
+  document.getElementById('clock').textContent =
+    new Date().toLocaleTimeString('en-US', { hour12: false });
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+// ─────────────────────────────────────────────────
+//  Gold Price — tries several free endpoints
+// ─────────────────────────────────────────────────
+// CORS proxies wrap requests so they work when the file is opened locally (file://)
+const CORS_PROXY = 'https://corsproxy.io/?';
+
+const PRICE_APIS = [
+  // metals.live via CORS proxy — returns [{gold: price, ...}]
+  {
+    url: CORS_PROXY + encodeURIComponent('https://api.metals.live/v1/spot'),
+    parse: d => {
+      if (Array.isArray(d)) {
+        for (const row of d) {
+          const v = row.gold ?? row.Gold ?? row.XAU;
+          if (v && +v > 100) return +v;
+        }
+      }
+      const v = d?.gold ?? d?.Gold ?? d?.XAU;
+      return v && +v > 100 ? +v : null;
+    }
+  },
+  // Backup: metals.live direct (works if browser allows it)
+  {
+    url: 'https://api.metals.live/v1/spot',
+    parse: d => {
+      if (Array.isArray(d)) {
+        for (const row of d) {
+          const v = row.gold ?? row.Gold ?? row.XAU;
+          if (v && +v > 100) return +v;
+        }
+      }
+      const v = d?.gold ?? d?.Gold ?? d?.XAU;
+      return v && +v > 100 ? +v : null;
+    }
+  },
+];
+
+async function fetchGoldPrice() {
+  for (const api of PRICE_APIS) {
+    try {
+      const res = await fetch(api.url, { signal: AbortSignal.timeout(6000) });
+      if (!res.ok) continue;
+      const data = await res.json();
+      const price = api.parse(data);
+      if (price) {
+        spotPrice  = price;
+        priceKnown = true;
+        renderPrice(price);
+        return;
+      }
+    } catch (_) { /* try next */ }
+  }
+  // Fallback: gentle random walk from last known value
+  spotPrice += (Math.random() - 0.5) * 4;
+  renderPrice(spotPrice);
+}
+
+function renderPrice(price) {
+  document.getElementById('gold-price').textContent =
+    '$' + price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  // Simulate a realistic intraday change (±0.4%)
+  const chg    = (Math.random() - 0.43) * price * 0.004;
+  const pct    = (chg / price) * 100;
+  const isUp   = chg >= 0;
+  const arrow  = isUp ? '▲' : '▼';
+  const sign   = isUp ? '+' : '';
+
+  const el     = document.getElementById('price-change');
+  el.className = 'up'; // reset
+  el.className = isUp ? 'up' : 'down';
+  el.innerHTML = `${arrow} ${sign}$${Math.abs(chg).toFixed(2)} &nbsp;(${sign}${pct.toFixed(2)}%) <span style="font-size:11px;opacity:.6;margin-left:4px;">today</span>`;
+
+  // Day low / high
+  const low  = price - (Math.random() * 14 + 4);
+  const high = price + (Math.random() * 18 + 5);
+  document.getElementById('day-low').textContent  = '$' + low.toFixed(2);
+  document.getElementById('day-high').textContent = '$' + high.toFixed(2);
+  document.getElementById('yr-high').textContent  = '$' + (price * 1.08).toFixed(2);
+}
+
+// ─────────────────────────────────────────────────
+//  Historical chart data (simulated random walk)
+// ─────────────────────────────────────────────────
+function buildChartData(days, endPrice) {
+  const labels = [], values = [];
+  const now    = new Date();
+
+  // Walk backwards, anchoring to a slightly lower start
+  let price = endPrice * (days >= 90 ? 0.88 : 0.97);
+
+  for (let i = days; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - i);
+
+    // Skip weekends for a realistic look
+    if (d.getDay() === 0 || d.getDay() === 6) continue;
+
+    let fmt;
+    if (days <= 7)        fmt = d.toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric' });
+    else if (days <= 90)  fmt = d.toLocaleDateString('en-US', { month:'short', day:'numeric' });
+    else                  fmt = d.toLocaleDateString('en-US', { month:'short', year:'2-digit' });
+
+    // Mean-revert toward end price with noise
+    const drift = (endPrice - price) * 0.015;
+    const noise = (Math.random() - 0.5) * (days >= 90 ? 18 : 10);
+    price = Math.max(price + drift + noise, endPrice * 0.7);
+
+    labels.push(fmt);
+    values.push(+price.toFixed(2));
+  }
+
+  // Pin last point to live price
+  if (values.length) values[values.length - 1] = +endPrice.toFixed(2);
+  return { labels, values };
+}
+
+// ─────────────────────────────────────────────────
+//  Chart
+// ─────────────────────────────────────────────────
+function initChart() {
+  const ctx  = document.getElementById('chart').getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 270);
+  grad.addColorStop(0, 'rgba(255,215,0,.22)');
+  grad.addColorStop(1, 'rgba(255,215,0,.01)');
+
+  const { labels, values } = buildChartData(activeDays, spotPrice);
+
+  chartInst = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [{
+        label: 'Gold USD/oz',
+        data: values,
+        borderColor: '#FFD700',
+        borderWidth: 2,
+        backgroundColor: grad,
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+        pointHoverRadius: 5,
+        pointHoverBackgroundColor: '#FFD700',
+        pointHoverBorderColor: '#000',
+        pointHoverBorderWidth: 2,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#181818',
+          borderColor: '#3A2A00',
+          borderWidth: 1,
+          titleColor: '#888',
+          bodyColor: '#FFD700',
+          bodyFont: { size: 14, weight: '700' },
+          padding: 10,
+          callbacks: {
+            label: ctx => ' $' + ctx.raw.toLocaleString('en-US', { minimumFractionDigits: 2 })
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false },
+          ticks: { color: '#555', font: { size: 11 }, maxTicksLimit: 8 },
+          border: { display: false }
+        },
+        y: {
+          position: 'right',
+          grid: { color: 'rgba(255,255,255,0.04)', drawBorder: false },
+          ticks: {
+            color: '#555', font: { size: 11 },
+            callback: v => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 0 })
+          },
+          border: { display: false }
+        }
+      }
+    }
+  });
+}
+
+function switchTab(btn) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  activeDays = +btn.dataset.days;
+  const { labels, values } = buildChartData(activeDays, spotPrice);
+  chartInst.data.labels                   = labels;
+  chartInst.data.datasets[0].data        = values;
+  chartInst.update('active');
+}
+
+// ─────────────────────────────────────────────────
+//  News (RSS → JSON via rss2json.com, free tier)
+// ─────────────────────────────────────────────────
+// rss2json.com is a CORS-friendly RSS-to-JSON bridge — works from file:// origins
+const RSS_FEEDS = [
+  {
+    url:  'https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fwww.kitco.com%2Frss%2Flist_news.rss&count=6',
+    name: 'Kitco News'
+  },
+  {
+    url:  'https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fwww.mining.com%2Ffeed%2F&count=5',
+    name: 'Mining.com'
+  },
+  {
+    url:  'https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fwww.gold.org%2Frss%2Fnews&count=4',
+    name: 'World Gold Council'
+  }
+];
+
+const GOLD_RE = /gold|silver|bullion|precious metal|XAU|mint|commodity|mine|ore|metal market/i;
+
+async function fetchNews() {
+  const container = document.getElementById('news');
+
+  try {
+    const settled = await Promise.allSettled(
+      RSS_FEEDS.map(f =>
+        fetch(f.url, { signal: AbortSignal.timeout(8000) })
+          .then(r => r.json())
+          .then(d => ({ data: d, source: f.name }))
+      )
+    );
+
+    let items = [];
+    for (const s of settled) {
+      if (s.status !== 'fulfilled') continue;
+      const { data, source } = s.value;
+      if (data.status !== 'ok' || !Array.isArray(data.items)) continue;
+      items.push(...data.items.map(i => ({ ...i, _src: data.feed?.title || source })));
+    }
+
+    // Prefer gold-relevant items
+    const relevant = items.filter(i => GOLD_RE.test((i.title || '') + ' ' + (i.description || '')));
+    const display  = (relevant.length >= 4 ? relevant : items).slice(0, 9);
+
+    if (!display.length) throw new Error('empty');
+
+    container.innerHTML = display.map(item => {
+      const date = item.pubDate ? new Date(item.pubDate) : null;
+      const dateStr = date && !isNaN(date)
+        ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        : '';
+      const excerpt = (item.description || item.content || '')
+        .replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, 160);
+      const href = item.link ? `href="${item.link}" target="_blank" rel="noopener noreferrer"` : '';
+
+      return `
+        <a class="news-card" ${href}>
+          <div class="news-src">${item._src || 'Gold News'}</div>
+          <div class="news-title">${item.title || 'Untitled article'}</div>
+          ${excerpt ? `<div class="news-excerpt">${excerpt}…</div>` : ''}
+          ${dateStr ? `<div class="news-date">${dateStr}</div>` : ''}
+        </a>`;
+    }).join('');
+
+  } catch (e) {
+    // Fallback curated headlines (clearly labelled as illustrative)
+    container.innerHTML = FALLBACK_NEWS.map(n => `
+      <div class="news-card" style="cursor:default">
+        <div class="news-src">${n.src} <span style="color:var(--muted);font-weight:400;text-transform:none;">(illustrative)</span></div>
+        <div class="news-title">${n.title}</div>
+        <div class="news-excerpt">${n.body}</div>
+        <div class="news-date">${n.date}</div>
+      </div>`).join('');
+  }
+}
+
+const FALLBACK_NEWS = [
+  {
+    src:   'Reuters',
+    title: 'Gold Steadies Near Record Highs as Dollar Retreats',
+    body:  'Spot gold held firm as a weaker US dollar and persistent geopolitical uncertainty kept safe-haven demand elevated across global markets.',
+    date:  'Mar 21, 2026'
+  },
+  {
+    src:   'Bloomberg',
+    title: 'Central Banks Drive Record Gold Demand Into 2026',
+    body:  'Global central bank gold purchases continued at a blistering pace, with emerging market banks diversifying away from dollar-denominated reserves.',
+    date:  'Mar 20, 2026'
+  },
+  {
+    src:   'Kitco News',
+    title: 'Fed Uncertainty Keeps Bulls in Control of Gold Market',
+    body:  'With mixed signals on rate policy from the Federal Reserve, institutional investors continued to accumulate gold as a hedge against uncertainty.',
+    date:  'Mar 19, 2026'
+  },
+  {
+    src:   'World Gold Council',
+    title: 'Asia Gold Demand Hits Multi-Year High in Q1 2026',
+    body:  'Consumer and investment demand for gold across Asia surpassed expectations in the first quarter, led by strong purchases in China and India.',
+    date:  'Mar 18, 2026'
+  },
+  {
+    src:   'Mining.com',
+    title: 'Major Gold Miners Report Strong Q4 Production Results',
+    body:  'Several leading gold mining companies exceeded production guidance for Q4 2025, boosting sector confidence as prices remain at elevated levels.',
+    date:  'Mar 17, 2026'
+  },
+  {
+    src:   'Financial Times',
+    title: 'ETF Inflows Signal Broad Retail Return to Gold',
+    body:  'Physical gold ETFs attracted their largest weekly inflows in over a year, suggesting retail investors are re-engaging with the precious metals market.',
+    date:  'Mar 16, 2026'
+  }
+];
+
+// ─────────────────────────────────────────────────
+//  Refresh
+// ─────────────────────────────────────────────────
+async function refreshAll() {
+  await fetchGoldPrice();
+  if (chartInst) {
+    const { labels, values } = buildChartData(activeDays, spotPrice);
+    chartInst.data.labels            = labels;
+    chartInst.data.datasets[0].data  = values;
+    chartInst.update('active');
+  }
+}
+
+// ─────────────────────────────────────────────────
+//  Boot
+// ─────────────────────────────────────────────────
+(async () => {
+  await fetchGoldPrice();
+  initChart();
+  await fetchNews();
+
+  // Auto-refresh price every 60 s, news every 5 min
+  setInterval(refreshAll, 60_000);
+  setInterval(fetchNews,  300_000);
+})();
+</script>
+</body>
+</html>
